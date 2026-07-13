@@ -1,0 +1,42 @@
+name: Free Windows RDP
+
+on:
+  workflow_dispatch:
+
+jobs:
+  rdp:
+    runs-on: windows-latest
+    timeout-minutes: 350
+
+    steps:
+      - name: Enable RDP
+        run: |
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name "fDenyTSConnections" -Value 0
+          Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name "UserAuthentication" -Value 0
+
+      - name: Set RDP Password
+        run: |
+          net user Administrator "RDP@2026Secure!"
+
+      - name: Install & Start Ngrok
+        run: |
+          Invoke-WebRequest -Uri "https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-windows-amd64.zip" -OutFile "$env:TEMP\ngrok.zip"
+          Expand-Archive -Path "$env:TEMP\ngrok.zip" -DestinationPath "$env:TEMP" -Force
+          & "$env:TEMP\ngrok.exe" authtoken ${{ secrets.NGROK_AUTH_TOKEN }}
+          & "$env:TEMP\ngrok.exe" tcp 3389
+
+      - name: Show Connection Info
+        run: |
+          Start-Sleep -Seconds 10
+          $tunnels = Invoke-RestMethod -Uri "http://127.0.0.1:4040/api/tunnels"
+          $rdpUrl = ($tunnels.tunnels | Where-Object { $_.proto -eq "tcp" }).public_url
+          Write-Host "============================="
+          Write-Host "RDP Address: $rdpUrl"
+          Write-Host "Username: Administrator"
+          Write-Host "Password: RDP@2026Secure!"
+          Write-Host "============================="
+
+      - name: Keep Alive
+        run: |
+          while ($true) { Start-Sleep -Seconds 300 }
